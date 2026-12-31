@@ -82,7 +82,7 @@ legend{padding:0;margin-bottom:6px;font-weight:700}
 .seat.one .ct{background:#24121c;color:#fff;border-radius:9px;font-weight:800;width:max-content;margin:auto;padding:0 9px}
 #table{position:relative;display:grid;place-content:center;justify-items:center;gap:10px;padding:6px}
 #ring{position:relative;display:flex;gap:20px;align-items:center;padding:16px 26px}
-#ros{position:absolute;left:50%;top:50%;width:min(400px,94vw,44vh);aspect-ratio:1;transform:translate(-50%,-50%)}#ros svg{display:block;width:100%;animation:sp 70s linear infinite}#ros.rev svg{animation-direction:reverse}@keyframes sp{to{transform:rotate(1turn)}}
+#ros{position:absolute;left:50%;top:50%;width:min(400px,94vw,44vh);aspect-ratio:1;transform:translate(-50%,-50%)}#ros svg{display:block;width:100%;opacity:.38}
 #deck::before,#pile::before{content:"";position:absolute;inset:7px -5px -7px 5px;border-radius:12px;background:rgba(36,18,28,.35)}#pile{position:relative}#deck .card,#pile .card{position:relative}
 #ring>*{width:clamp(72px,min(20vw,12.5vh),112px)}
 #deck{background:none;padding:0;border-radius:10%;position:relative}
@@ -327,7 +327,7 @@ function render(){
   const f=S.phase,p=cur(),me=S.holder<0?null:S.players[S.holder],mine=!p.bot&&S.holder===S.turn,s=SU[S.color];
   $('seats').innerHTML=S.players.map((q,i)=>`<div class="seat${i===S.turn&&f!=='over'?' on':''}${q.hand.length===1?' one':''}" data-seat="${i}" style="--s:${SEAT[i]}">${avatar(q,i)}<div class="nm">${esc(q.name)}</div><div class="ct">${q.hand.length} kart${S.target?` · ${q.score} p`:''}</div></div>`).join('');
   $('ring').style.setProperty('--c',s.c);$('ring').style.setProperty('--ct',s.t);
-  paint(DEEP[S.color]);$('ros').className=S.dir>0?'':'rev';
+  paint(DEEP[S.color]);
   $('dir').innerHTML=`${S.dir>0?'→':'←'} ${s.n}`;
   $('dir').setAttribute('aria-label',`Renk ${s.n}, yön ${S.dir>0?'sağa':'sola'}`);
   $('deck').innerHTML=back()+(S.pend?`<span>${S.pend} kart çek</span>`:'');
