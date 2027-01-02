@@ -417,7 +417,8 @@ function go(a){
 
 /* ---- kodla bağlanma: oyunu kuran telefon yönetir, mesajlar şifreli gider ---- */
 const ON=/\.github\.io$/.test(location.hostname);
-const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io/mqtt'];
+// İlki 443 portundan çalışır, diğerlerinin kapalı olduğu ağlarda da bağlanır (shiftr.io'nun herkese açık deneme hesabı)
+const BROKERS=['wss://public:public@public.cloud.shiftr.io/','wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io/mqtt'];
 const LIB=['https://cdn.jsdelivr.net/npm/mqtt@5.14.1/dist/mqtt.min.js','sha384-Fn2zaZeH/P7E88cwiBDKmBmrB35pj8a5baa5IzXAvBvF8pTFOJD3aHe3V8BtMsr6'];
 const ABC='ABCDEFGHJKLMNPRSTUVYZ2345679';
 const rnd=(k,a)=>[...crypto.getRandomValues(new Uint32Array(k))].map(x=>a[x%a.length]).join('');
