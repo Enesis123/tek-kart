@@ -72,7 +72,9 @@ legend{padding:0;margin-bottom:6px;font-weight:700}
       <a class="go lnk" id="goweb" href="https://enesis123.github.io/tek-kart/">Arkadaşlarla oynamayı aç</a>
       <div class="row" id="onf">
         <label for="onm">Adın</label><input id="onm" maxlength="12" autocomplete="off">
+        <div id="masaSifre" hidden></div>
         <button class="go" id="bNew">Oda kur</button>
+        <div id="masalar" hidden></div>
         <label for="ocode">Kodun varsa</label>
         <div id="jn"><input id="ocode" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KODU YAZ"><button class="go" id="bJoin">Katıl</button></div>
       </div>
@@ -201,6 +203,7 @@ dialog ul{margin:0 0 14px;padding-left:20px}dialog li{margin-bottom:6px}
   <button class="go" id="rx">Anladım</button>
 </dialog>
 
+<script src="/masalar.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i), INK='#24121c', CREAM='#fff8ea';
@@ -245,7 +248,7 @@ const avatar=(p,i)=>p.bot?cat(p.cat):`<svg class="av" viewBox="0 0 60 60" aria-h
 
 /* ---- durum ---- */
 let O={h:1,b:2,nb:0,m:'local',t:0,stack:false,names:['','','','']}, S=null, T=0, fly=null, N=null;
-const store=()=>{try{localStorage.setItem(KEY,JSON.stringify({O,S:N&&N.role==='guest'?null:S,N:N&&{role:N.role,code:N.code,gid:N.gid,at:Date.now(),guests:(N.guests||[]).map(g=>({g:g.g,name:g.name}))}}))}catch(e){}};
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify({O,S:N&&N.role==='guest'?null:S,N:N&&!N.izle&&{role:N.role,code:N.code,gid:N.gid,at:Date.now(),guests:(N.guests||[]).map(g=>({g:g.g,name:g.name}))}}))}catch(e){}};
 const later=(f,ms)=>{clearTimeout(T);T=setTimeout(f,ms)};
 const cur=()=>S.players[S.turn], top=()=>S.pile[S.pile.length-1];
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -408,7 +411,7 @@ function act(a,seat){
 }
 function go(a){
   if(!isG())return act(a,S.holder);
-  if(Date.now()<(N.busy||0))return;
+  if(N.izle||Date.now()<(N.busy||0))return;
   N.busy=Date.now()+900;send(N,'h',{t:'a',a});
 }
 
@@ -424,7 +427,7 @@ const live=()=>N&&N.cl&&N.cl.some(c=>c.connected);
 let onote='';
 async function connect(o){
   const me=N={guests:[],q:Promise.resolve(),k:0,seen:{},n:o.role==='host'?Date.now():0,t0:Date.now(),got:0,...o};
-  me.guests.forEach(g=>g.seen=Date.now());onote='';$('onote').textContent='';show(false);store();
+  me.guests.forEach(g=>g.seen=Date.now());me.izl=new Map();me.soru={};if(me.role==='host')me.sifre=window.Masalar?.ac(me.code).sifre||'';onote='';$('onote').textContent='';show(false);store();
   try{
     await lib();
     const raw=await crypto.subtle.importKey('raw',new TextEncoder().encode(me.code),'PBKDF2',false,['deriveBits']);
@@ -433,6 +436,7 @@ async function connect(o){
     me.base='tekkart/'+[...bits.slice(0,16)].map(x=>x.toString(16).padStart(2,'0')).join('')+'/';
   }catch(e){if(N===me)fail('Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.');return}
   if(N!==me)return;
+  if(me.role==='host')changed();
   me.cl=BROKERS.map(u=>{
     const c=mqtt.connect(u,{clientId:'tk'+rnd(16,ABC),clean:true,keepalive:30,connectTimeout:9000,reconnectPeriod:2500,queueQoSZero:false});
     c.on('connect',()=>{c.subscribe(me.base+(me.role==='host'?'h':me.gid));beat(me)});
@@ -452,7 +456,22 @@ function send(me,to,o){
 async function recv(me,b){
   let m;try{const u=new Uint8Array(b);m=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},me.key,u.slice(12))))}catch(e){return}
   if(N!==me||!m||typeof m!=='object')return;
-  if(me.role==='host')fromGuest(m);else fromHost(m);
+  if(me.role!=='host')return fromHost(m);
+  if(!/^[A-Z0-9]{12}$/.test(m.g))return;
+  if(m.t==='iz'||m.t==='izc')return izleyen(me,m);
+  if(me.sifre&&!me.guests.some(x=>x.g===m.g)&&m.s!==await Masalar.kanit(me.code,m.g,me.sifre)){if(N===me&&m.t==='p')send(me,m.g,{t:'sif',s:m.s||''});return}
+  if(N===me)fromGuest(m);
+}
+/* yönetici izlemesi: panel şifresini bildiğini kanıtlayana masa görünür, kimsenin eli görünmez */
+const MASA=me=>'tekkart-'+me.code;
+async function izleyen(me,m){
+  const g=m.g,M=window.Masalar;if(!M)return;
+  if(me.izl.has(g)){me.izl.set(g,Date.now());if(m.t==='iz')m.n!==me.n?push(g):send(me,g,{t:'k'});return}
+  if(Object.keys(me.soru).length>20)me.soru={};
+  try{const s=await(me.soru[g]||=M.soruYap(MASA(me)));if(N!==me)return;
+    if(m.t==='iz')return send(me,g,{t:'soru',v:s.v,ad:nm(O.names[0]||'Kurucu')});
+    if(m.c===s.c&&!me.izl.has(g)){me.izl.set(g,Date.now());M.izleniyor(me.izl.size);changed()}
+  }catch(e){}
 }
 const seatOf=g=>S&&S.net?S.players.findIndex(p=>p.g===g):-1;
 function fromGuest(m){
@@ -473,13 +492,14 @@ function fromGuest(m){
   else if(m.n!==N.n)push(g);else send(N,g,{t:'k'});
 }
 const lobbyChanged=()=>{if(!$('start').hidden)setup();store();changed()};
-function changed(){N.n=Math.max(N.n+1,Date.now());if(N.key)N.guests.forEach(g=>push(g.g))}
+function changed(){N.n=Math.max(N.n+1,Date.now());if(N.key){N.guests.forEach(g=>push(g.g));N.izl.forEach((_,g)=>push(g))}
+  if(N.role==='host')window.Masalar?.oda({ad:nm(O.names[0]||'Kurucu'),n:1+N.guests.length,cok:4,oyunda:!!S&&S.phase!=='over'})}
 function push(g){
-  const i=seatOf(g);
-  if(i<0)return send(N,g,{t:'l',n:N.n,p:[nm(O.names[0]||'Kurucu'),...N.guests.map(x=>x.name)],b:O.nb,live:!!S});
+  const i=seatOf(g),iz=N.izl.size;
+  if(i<0&&!(S&&N.izl.has(g)))return send(N,g,{t:'l',iz,n:N.n,p:[nm(O.names[0]||'Kurucu'),...N.guests.map(x=>x.name)],b:O.nb,live:!!S});
   const v={holder:i,pile:[top()],players:S.players.map((p,j)=>({name:p.name,bot:p.bot,cat:p.cat,score:p.score,off:p.off,hand:j===i?p.hand:p.hand.length}))};
   for(const x of ['color','turn','dir','phase','msg','pend','said','drawn','win','gain','done','target','stack','rid'])v[x]=S[x];
-  send(N,g,{t:'s',n:N.n,s:v});
+  send(N,g,{t:'s',iz,n:N.n,s:v});
 }
 /* karşıdan gelen her şey denetlenir */
 const I=(x,a,b)=>Math.min(b,Math.max(a,Math.trunc(+x)||0));
@@ -488,13 +508,16 @@ function clean(v){
   const ps=(Array.isArray(v.players)?v.players:[]).slice(0,4).map(p=>({name:nm(p.name),bot:!!p.bot,off:!!p.off,cat:I(p.cat,0,2),score:I(p.score,0,1e6),hand:Array.isArray(p.hand)?p.hand.slice(0,108).map(cc):Array.from({length:I(p.hand,0,108)},()=>({c:0,v:'0',id:-1}))}));
   if(ps.length<2||!Array.isArray(v.pile)||!v.pile[0])return null;
   const z=ps.length-1;
-  return {net:true,players:ps,pile:[cc(v.pile[0])],deck:[],holder:I(v.holder,0,z),turn:I(v.turn,0,z),color:I(v.color,0,3),dir:v.dir<0?-1:1,phase:['play','drawn','color','last','wait','over'].includes(v.phase)?v.phase:'wait',
+  return {net:true,players:ps,pile:[cc(v.pile[0])],deck:[],holder:I(v.holder,-1,z),turn:I(v.turn,0,z),color:I(v.color,0,3),dir:v.dir<0?-1:1,phase:['play','drawn','color','last','wait','over'].includes(v.phase)?v.phase:'wait',
     msg:String(v.msg||'').slice(0,160),pend:I(v.pend,0,108),said:!!v.said,drawn:v.drawn===null?null:I(v.drawn,0,200),win:v.win===null?null:I(v.win,0,z),gain:I(v.gain,0,1e5),done:!!v.done,target:I(v.target,0,500),stack:!!v.stack,rid:I(v.rid,0,1e15)};
 }
 function fromHost(m){
   N.got=Date.now();if(N.lost){N.lost=false;title()}
   if(m.t==='x')return fail(String(m.m).slice(0,80));
   if(m.t==='end')return fail('Kurucu odayı kapattı.');
+  if(m.t==='sif')return sifreSor(N,m);
+  if(m.t==='soru'){const me=N;if(me.izle&&!me.coz){me.coz=1;Masalar.soruCoz(m.v,MASA(me)).then(c=>{if(N!==me)return;send(me,'h',{t:'izc',c});Masalar.hap('İzliyorsun: '+nm(m.ad),true);setTimeout(()=>me.coz=0,6000)}).catch(()=>N===me&&fail('Yönetici girişi doğrulanamadı. Panelden çıkıp yeniden gir.'))}return}
+  if(!N.izle&&m.iz!==undefined)window.Masalar?.izleniyor(+m.iz||0);
   if((m.t!=='s'&&m.t!=='l')||!(m.n>N.n))return;
   if(m.t==='l'){N.n=m.n;S=null;N.list=(Array.isArray(m.p)?m.p:[]).slice(0,4).map(nm);N.b=I(m.b,0,3);N.play=!!m.live;return show(false)}
   const v=clean(m.s||{});if(!v)return;
@@ -506,15 +529,21 @@ function fromHost(m){
   if(!N.away&&$('game').hidden)show(true);
   if($('game').hidden)setup();else render();
 }
+async function sifreSor(me,m){
+  if(me.soruyor||(m.s||'')!==(me.kanit||''))return;
+  me.soruyor=true;const s=await Masalar.sor(!!me.kanit);if(N!==me)return;
+  if(s===null)return fail('Masaya girmekten vazgeçtin.');
+  me.kanit=await Masalar.kanit(me.code,me.gid,s);me.soruyor=false;beat(me);
+}
 function beat(me){
   if(N!==me||!me.key)return;
   const now=Date.now();
   if(me.role==='guest'){
-    send(me,'h',{t:'p',name:nm(O.names[0]),n:me.n});
+    send(me,'h',me.izle?{t:'iz',n:me.n}:{t:'p',name:nm(O.names[0]),n:me.n,...(me.kanit&&{s:me.kanit})});
     if(!me.got&&now-me.t0>16000)return fail(live()?'Bu kodla açık bir oda bulunamadı.':'Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.');
     if(me.got)me.lost=now-me.got>14000;
   }else{
-    let ch=false;
+    let ch=false;const iz=me.izl.size;me.izl.forEach((t,g)=>{if(now-t>15000)me.izl.delete(g)});if(iz!==me.izl.size){window.Masalar?.izleniyor(me.izl.size);changed()}
     for(const g of [...me.guests]){
       if(now-g.seen<15000)continue;
       const i=seatOf(g.g);
@@ -525,7 +554,7 @@ function beat(me){
   }
   title();
 }
-function drop(){const o=N;N=null;clearTimeout(T);if(S&&S.net)S=null;if(o){clearInterval(o.iv);setTimeout(()=>(o.cl||[]).forEach(c=>c.end(true)),900)}}
+function drop(){const o=N;N=null;window.Masalar?.hap('');if(o&&o.role==='host')window.Masalar?.kapat(o.code);clearTimeout(T);if(S&&S.net)S=null;if(o){clearInterval(o.iv);setTimeout(()=>(o.cl||[]).forEach(c=>c.end(true)),900)}}
 function fail(t){onote=t;drop();O.m='online';show(false);$('onote').textContent=t;store()}
 function leave(){if(N.key){if(isG())send(N,'h',{t:'bye'});else N.guests.forEach(g=>send(N,g.g,{t:'end'}))}drop();O.m='online';if(location.hash)history.replaceState(null,'',location.pathname);show(false);store()}
 function title(){
@@ -674,18 +703,22 @@ $('bInv').onclick=async()=>{
 let lastW=innerWidth;addEventListener('resize',()=>{if(innerWidth!==lastW){lastW=innerWidth;if(S&&!$('game').hidden)render()}});
 
 function boot(d){
+  const izleGel=location.search.includes('izle=');
+  if(ON&&window.Masalar){$('masaSifre').replaceWith(Masalar.sifre());
+    $('masalar').replaceWith(Masalar.kutu({sinif:'go',gir:c=>{$('ocode').value=c;$('bJoin').click()},izle:c=>{S=null;connect({role:'guest',izle:true,code:c,gid:rnd(12,ABC)})}}))}
   let live=d&&d.O?d:null,v=live;
   if(!v)try{v=JSON.parse(localStorage.getItem(KEY))}catch(e){}
   if(v&&v.O){O={...O,...v.O};S=v.S||null}
   const hc=/^#([A-Z0-9]{5})$/i.exec(location.hash)?.[1].toUpperCase(),w=v&&v.N;
   if(S&&S.net&&!(ON&&w))S=null;
-  if(ON&&w&&Date.now()-w.at<72e5&&(!hc||hc===w.code)){
+  if(ON&&w&&!izleGel&&Date.now()-w.at<72e5&&(!hc||hc===w.code)){
     connect({role:w.role,code:w.code,gid:w.gid,guests:w.guests||[]});
     if(w.role==='host'&&S){show(true);drive()}
     return;
   }
   if(S&&S.net)S=null;
   if(ON&&hc){O.m='online';$('ocode').value=hc}
+  if(izleGel&&ON){S=null;O.m='online'}
   if(live&&live.g&&S){show(true);drive()}else show(false);
 }
 const hot=window.claude?.hot;
@@ -693,6 +726,6 @@ hot?.snapshot?.(()=>({O,S,g:!$('game').hidden}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
 }
 </script>
-<script src="/burada.js" defer></script>
+<script src="/burada.js?2" defer></script>
 </body>
 </html>
